@@ -1,12 +1,20 @@
-import { useState } from 'react';
-import { ActivityIndicator, Button, FlatList, SafeAreaView, StyleSheet, Text } from 'react-native';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Button, FlatList, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
 import api, { resolveMediaUrl } from '../api';
+import ItemDetailModal from '../components/ItemDetailModal';
 import WardrobeCard from '../components/WardrobeCard';
 
 export default function DigitalClosetScreen({ userId }) {
+  const navigation = useNavigation();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('Enter a user ID and fetch completed wardrobe items.');
+  const [selectedItem, setSelectedItem] = useState(null);
+
+  useEffect(() => {
+    fetchItems();
+  }, []);
 
   const fetchItems = async () => {
     if (!userId) {
@@ -36,17 +44,32 @@ export default function DigitalClosetScreen({ userId }) {
         numColumns={2}
         columnWrapperStyle={styles.row}
         contentContainerStyle={styles.content}
-        renderItem={({ item }) => <WardrobeCard item={item} />}
+        renderItem={({ item }) => <WardrobeCard item={item} onPress={() => setSelectedItem(item)} />}
         ListHeaderComponent={
           <>
             <Text style={styles.title}>Digital Wardrobe</Text>
-            <Text style={styles.subtitle}>Browse completed wardrobe items with processed images.</Text>
-            <Button title="Refresh Closet" onPress={fetchItems} disabled={loading} />
+            <Text style={styles.subtitle}>Tap an item to edit it, retake its photo or delete it.</Text>
+            <View style={styles.buttonRow}>
+              <Button title="Add item" onPress={() => navigation.navigate('Ingestion')} />
+              <Button title="Refresh Closet" onPress={fetchItems} disabled={loading} />
+            </View>
             <Text style={styles.statusText}>{statusMessage}</Text>
             {loading ? <ActivityIndicator style={styles.spinner} /> : null}
           </>
         }
       />
+      {selectedItem ? (
+        <ItemDetailModal
+          item={selectedItem}
+          userId={userId}
+          onClose={(changed) => {
+            setSelectedItem(null);
+            if (changed) {
+              fetchItems();
+            }
+          }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -67,6 +90,10 @@ const styles = StyleSheet.create({
   subtitle: {
     marginBottom: 18,
     color: '#555',
+  },
+  buttonRow: {
+    flexDirection: 'row',
+    gap: 12,
   },
   statusText: {
     marginVertical: 12,

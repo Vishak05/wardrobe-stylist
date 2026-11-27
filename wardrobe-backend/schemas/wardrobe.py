@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
-from typing import Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from typing import Annotated, Optional
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from models.orm import IngestionStatus, GarmentCategory, EMBEDDING_DIM
 
@@ -37,6 +37,29 @@ class WardrobeItem(BaseModel):
 
     created_at: datetime
     updated_at: datetime
+
+class WardrobeItemUpdate(BaseModel):
+    """Hand edits from the app. Only the fields the client sends are changed."""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    # Lengths match the database columns, so oversized values get a 422, not a database error.
+    category: Optional[GarmentCategory] = None
+    sub_category: Optional[str] = Field(None, min_length=1, max_length=64)
+    primary_color: Optional[str] = Field(None, min_length=1, max_length=32)
+    secondary_color: Optional[str] = Field(None, min_length=1, max_length=32)
+    pattern: Optional[str] = Field(None, min_length=1, max_length=32)
+    fit: Optional[str] = Field(None, min_length=1, max_length=32)
+    material: Optional[str] = Field(None, min_length=1, max_length=64)
+    season_tags: Optional[list[Annotated[str, Field(min_length=1, max_length=32)]]] = None
+
+    @model_validator(mode="after")
+    def keep_fields_the_stylist_needs(self) -> "WardrobeItemUpdate":
+        # WardrobeItemLLMView requires these, so they can be changed but not cleared.
+        # season_tags is cleared with an empty list instead.
+        for name in ("category", "sub_category", "primary_color", "season_tags"):
+            if name in self.model_fields_set and getattr(self, name) is None:
+                raise ValueError(f"{name} can't be cleared")
+        return self
 
 class WardrobeItemInternal(WardrobeItem):
     """Worker-internal use only — adds the embedding. Never used as a FastAPI response_model."""

@@ -67,6 +67,12 @@ def save_processed_image(data: bytes, filename: str | None = None) -> str:
     return f"/media/processed/{file_name}"
 
 
+def delete_media_file(url: str | None) -> None:
+    """Remove a stored image. URLs outside /media, such as seeded placeholders, are ignored."""
+    if url and url.startswith("/media/"):
+        local_path_from_url(url).unlink(missing_ok=True)
+
+
 def local_path_from_url(url: str) -> Path:
     if url.startswith("/media/"):
         relative = url[len("/media/"):].lstrip("/\\")

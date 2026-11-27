@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Button, Image, SafeAreaView, ScrollView, Styl
 import * as ImagePicker from 'expo-image-picker';
 import api from '../api';
 import { apiBaseUrl } from '../api';
+import { buildImageFormData, chooseImage, errorMessage, pollItem } from '../itemUploads';
 
 export default function IngestionScreen({ userId }) {
   const [selectedImage, setSelectedImage] = useState(null);
@@ -23,46 +24,13 @@ export default function IngestionScreen({ userId }) {
     }
   };
 
-  const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-    });
-    if (!result.canceled) {
-      setSelectedImage(result.assets[0]);
-      setStatusMessage('Image selected. Ready to upload.');
+  const selectImage = async (source) => {
+    const asset = await chooseImage(source);
+    if (asset) {
+      setSelectedImage(asset);
+      setStatusMessage(source === 'camera' ? 'Photo captured. Ready to upload.' : 'Image selected. Ready to upload.');
       setItemData(null);
     }
-  };
-
-  const takePhoto = async () => {
-    const result = await ImagePicker.launchCameraAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-    });
-    if (!result.canceled) {
-      setSelectedImage(result.assets[0]);
-      setStatusMessage('Photo captured. Ready to upload.');
-      setItemData(null);
-    }
-  };
-
-  const buildFormData = () => {
-    const uri = selectedImage.uri;
-    const filename = uri.split('/').pop();
-    const match = filename.match(/\.(\w+)$/);
-    const guessedType = match ? `image/${match[1].toLowerCase()}` : 'image/jpeg';
-    // "image/jpg" isn't a registered MIME type, and the backend rejects it with a 415.
-    const type = (selectedImage.mimeType || guessedType).replace('image/jpg', 'image/jpeg');
-
-    const formData = new FormData();
-    formData.append('user_id', userId);
-    formData.append('image', {
-      uri,
-      name: filename,
-      type,
-    });
-    return formData;
   };
 
   const uploadImage = async () => {
@@ -74,14 +42,14 @@ export default function IngestionScreen({ userId }) {
     setStatusMessage('Uploading image...');
 
     try {
-      const response = await api.post('/wardrobe/ingest', buildFormData(), {
+      const response = await api.post('/wardrobe/ingest', buildImageFormData(selectedImage, userId), {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setStatusMessage('Ingestion request accepted. Polling status...');
       await pollItemStatus(response.data.item_id);
     } catch (error) {
       console.error(error);
-      Alert.alert('Upload failed', error.response?.data?.detail || 'Unable to send image to the wardrobe backend.');
+      Alert.alert('Upload failed', errorMessage(error, 'Unable to send image to the wardrobe backend.'));
       setStatusMessage('Upload failed. Check network and API configuration.');
     } finally {
       setUploading(false);
@@ -89,27 +57,19 @@ export default function IngestionScreen({ userId }) {
   };
 
   const pollItemStatus = async (id) => {
-    // 80 polls x 3s = 240s, enough for the worker's Gemini retries (15s + 30s + 60s of waiting).
-    const maxAttempts = 80;
-    let attempt = 0;
-
-    while (attempt < maxAttempts) {
-      attempt += 1;
-      await new Promise((resolve) => setTimeout(resolve, 3000));
-      try {
-        const response = await api.get(`/wardrobe/${id}`);
-        setItemData(response.data);
-        setStatusMessage(`Current status: ${response.data.status}`);
-        if (response.data.status === 'completed' || response.data.status === 'failed') {
-          return;
-        }
-      } catch (error) {
+    const item = await pollItem(id, {
+      onUpdate: (data) => {
+        setItemData(data);
+        setStatusMessage(`Current status: ${data.status}`);
+      },
+      onError: (error) => {
         console.error(error);
         setStatusMessage('Polling failed. Will retry...');
-      }
+      },
+    });
+    if (!item) {
+      setStatusMessage('Polling timed out. Please check the backend and try again.');
     }
-
-    setStatusMessage('Polling timed out. Please check the backend and try again.');
   };
 
   return (
@@ -118,9 +78,9 @@ export default function IngestionScreen({ userId }) {
         <Text style={styles.title}>Wardrobe Ingestion</Text>
         <Text style={styles.subtitle}>API Host: {apiBaseUrl}</Text>
         <View style={styles.buttonGroup}>
-          <Button title="Pick from Library" onPress={pickImage} />
+          <Button title="Pick from Library" onPress={() => selectImage('library')} />
           <View style={styles.buttonSpacer} />
-          <Button title="Take Photo" onPress={takePhoto} />
+          <Button title="Take Photo" onPress={() => selectImage('camera')} />
         </View>
 
         {selectedImage ? (

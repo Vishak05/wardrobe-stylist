@@ -83,6 +83,23 @@ async def get_completed_items(
     return items
 
 
+@router.get("/failed", response_model=list[WardrobeItem])
+async def get_failed_items(
+    user_id: UUID = Query(..., description="User ID to fetch items that need tagging by hand"),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = (
+        select(WardrobeItemORM)
+        .where(
+            WardrobeItemORM.user_id == user_id,
+            WardrobeItemORM.status == IngestionStatus.FAILED,
+        )
+        .order_by(WardrobeItemORM.created_at.desc())
+    )
+    result = await db.execute(stmt)
+    return result.scalars().all()
+
+
 @router.get("/{item_id}", response_model=WardrobeItem)
 async def get_wardrobe_item(item_id: UUID, db: AsyncSession = Depends(get_db)):
     stmt = select(WardrobeItemORM).where(WardrobeItemORM.item_id == item_id)
@@ -104,6 +121,11 @@ async def update_wardrobe_item(
     _ensure_not_processing(item)
     for field, value in changes.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
+    # Tagging a failed item by hand adds it to the closet once the stylist has what it needs.
+    if item.status == IngestionStatus.FAILED and item.category and item.sub_category and item.primary_color:
+        item.season_tags = item.season_tags or []
+        item.status = IngestionStatus.COMPLETED
+        item.failure_reason = None
     await db.commit()
     await db.refresh(item)
     return item

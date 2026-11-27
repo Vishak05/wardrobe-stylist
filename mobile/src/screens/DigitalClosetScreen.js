@@ -8,6 +8,7 @@ import WardrobeCard from '../components/WardrobeCard';
 export default function DigitalClosetScreen({ userId }) {
   const navigation = useNavigation();
   const [items, setItems] = useState([]);
+  const [failedItems, setFailedItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('Enter a user ID and fetch completed wardrobe items.');
   const [selectedItem, setSelectedItem] = useState(null);
@@ -22,11 +23,20 @@ export default function DigitalClosetScreen({ userId }) {
       return;
     }
     setLoading(true);
-    setStatusMessage('Loading completed items...');
+    setStatusMessage('Loading your closet...');
     try {
-      const response = await api.get('/wardrobe/completed', { params: { user_id: userId } });
-      setItems(response.data.map((item) => ({ ...item, processed_image_url: resolveMediaUrl(item.processed_image_url) })));
-      setStatusMessage(`Loaded ${response.data.length} completed items.`);
+      const params = { params: { user_id: userId } };
+      const [completed, failed] = await Promise.all([
+        api.get('/wardrobe/completed', params),
+        api.get('/wardrobe/failed', params),
+      ]);
+      // Items whose background removal failed have no cut-out, so they show the original photo.
+      const withImage = (item) => ({ ...item, processed_image_url: resolveMediaUrl(item.processed_image_url || item.raw_image_url) });
+      setItems(completed.data.map(withImage));
+      setFailedItems(failed.data.map(withImage));
+      setStatusMessage(
+        `Loaded ${completed.data.length} items` + (failed.data.length ? `, ${failed.data.length} need tagging.` : '.'),
+      );
     } catch (error) {
       console.error(error);
       setStatusMessage('Failed to load wardrobe. Confirm the backend and user ID.');
@@ -55,6 +65,18 @@ export default function DigitalClosetScreen({ userId }) {
             </View>
             <Text style={styles.statusText}>{statusMessage}</Text>
             {loading ? <ActivityIndicator style={styles.spinner} /> : null}
+            {!loading && failedItems.length ? (
+              <View style={styles.needsTagging}>
+                <Text style={styles.sectionTitle}>Needs tagging ({failedItems.length})</Text>
+                <Text style={styles.sectionText}>Auto-tagging failed for these. Tap one to add its details.</Text>
+                <View style={styles.grid}>
+                  {failedItems.map((item) => (
+                    <WardrobeCard key={item.item_id} item={item} onPress={() => setSelectedItem(item)} />
+                  ))}
+                </View>
+                <Text style={styles.sectionTitle}>Your closet</Text>
+              </View>
+            ) : null}
           </>
         }
       />
@@ -94,6 +116,24 @@ const styles = StyleSheet.create({
   buttonRow: {
     flexDirection: 'row',
     gap: 12,
+  },
+  needsTagging: {
+    marginBottom: 8,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  sectionText: {
+    color: '#555',
+    marginBottom: 10,
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
   },
   statusText: {
     marginVertical: 12,

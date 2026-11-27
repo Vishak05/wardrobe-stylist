@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Button, Image, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import api from '../api';
-import { apiBaseUrl } from '../api';
+import { apiBaseUrl, resolveMediaUrl } from '../api';
+import ItemDetailModal from '../components/ItemDetailModal';
 import { buildImageFormData, chooseImage, errorMessage, pollItem } from '../itemUploads';
 
 export default function IngestionScreen({ userId }) {
@@ -10,6 +11,27 @@ export default function IngestionScreen({ userId }) {
   const [uploading, setUploading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('Select or capture a photo to begin ingestion.');
   const [itemData, setItemData] = useState(null);
+  const [tagging, setTagging] = useState(false);
+
+  const finishManualTagging = async (changed) => {
+    setTagging(false);
+    if (!changed) {
+      return;
+    }
+    try {
+      const { data } = await api.get(`/wardrobe/${itemData.item_id}`);
+      setItemData(data);
+      setStatusMessage(data.status === 'completed' ? 'Tagged by hand and added to your closet.' : `Current status: ${data.status}`);
+    } catch (error) {
+      if (error.response?.status === 404) {
+        // The item was deleted from the editor.
+        setItemData(null);
+        setStatusMessage('Item deleted.');
+      } else {
+        setStatusMessage('Could not reload the item. Check the Closet to see your changes.');
+      }
+    }
+  };
 
   useEffect(() => {
     requestPermissions();
@@ -99,14 +121,23 @@ export default function IngestionScreen({ userId }) {
           <Text style={styles.statusText}>{statusMessage}</Text>
         </View>
 
-        {itemData && itemData.processed_image_url ? (
+        {itemData && (itemData.processed_image_url || itemData.status === 'failed') ? (
           <View style={styles.resultBox}>
             <Text style={styles.resultTitle}>Ingested Item</Text>
-            <Image source={{ uri: `${apiBaseUrl}${itemData.processed_image_url}` }} style={styles.resultImage} />
+            <Image source={{ uri: resolveMediaUrl(itemData.processed_image_url || itemData.raw_image_url) }} style={styles.resultImage} />
             <Text style={styles.resultText}>Category: {itemData.category || 'N/A'}</Text>
             <Text style={styles.resultText}>Primary color: {itemData.primary_color || 'N/A'}</Text>
             <Text style={styles.resultText}>Status: {itemData.status}</Text>
+            {itemData.status === 'failed' ? (
+              <>
+                <Text style={styles.resultText}>Auto-tagging failed. You can add the details yourself.</Text>
+                <Button title="Tag manually" onPress={() => setTagging(true)} />
+              </>
+            ) : null}
           </View>
+        ) : null}
+        {tagging && itemData ? (
+          <ItemDetailModal item={itemData} userId={userId} onClose={finishManualTagging} />
         ) : null}
       </ScrollView>
     </SafeAreaView>

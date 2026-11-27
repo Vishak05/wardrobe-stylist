@@ -29,6 +29,8 @@ export default function ItemDetailModal({ item: initialItem, userId, onClose }) 
 
   // The backend rejects edits while the worker is re-tagging, so the form locks until it finishes.
   const processing = item.status === 'pending' || item.status === 'processing';
+  // Saving the required details on a failed item adds it to the closet.
+  const needsTagging = item.status === 'failed';
   const locked = busy || processing;
   const params = { user_id: userId };
   const setField = (key, value) => setForm((current) => ({ ...current, [key]: value }));
@@ -48,10 +50,10 @@ export default function ItemDetailModal({ item: initialItem, userId, onClose }) 
     setStatusMessage('Saving...');
     try {
       const { data } = await api.patch(`/wardrobe/${item.item_id}`, payload, { params });
+      setStatusMessage(needsTagging && data.status === 'completed' ? 'Tagged and added to your closet.' : 'Saved.');
       setItem(data);
       setForm(formFromItem(data));
       setChanged(true);
-      setStatusMessage('Saved.');
     } catch (error) {
       setStatusMessage('');
       Alert.alert('Save failed', errorMessage(error, 'Could not save your changes.'));
@@ -124,7 +126,7 @@ export default function ItemDetailModal({ item: initialItem, userId, onClose }) 
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.header}>
-            <Text style={styles.title}>Edit item</Text>
+            <Text style={styles.title}>{needsTagging ? 'Tag item' : 'Edit item'}</Text>
             <Button title="Close" onPress={close} />
           </View>
 
@@ -135,6 +137,17 @@ export default function ItemDetailModal({ item: initialItem, userId, onClose }) 
               <Text style={styles.placeholderText}>No image yet</Text>
             </View>
           )}
+          {needsTagging ? (
+            <View style={styles.banner}>
+              <Text style={styles.bannerTitle}>Auto-tagging failed</Text>
+              {item.failure_reason ? (
+                <Text style={styles.bannerReason} numberOfLines={2}>{item.failure_reason}</Text>
+              ) : null}
+              <Text style={styles.bannerText}>
+                Fill in the details below and save to add it to your closet, or retake the photo to try auto-tagging again.
+              </Text>
+            </View>
+          ) : null}
           {statusMessage ? <Text style={styles.status}>{statusMessage}</Text> : null}
           {busy ? <ActivityIndicator style={styles.spinner} /> : null}
 
@@ -179,7 +192,7 @@ export default function ItemDetailModal({ item: initialItem, userId, onClose }) 
           />
 
           <View style={styles.actions}>
-            <Button title="Save changes" onPress={save} disabled={locked} />
+            <Button title={needsTagging ? 'Save and add to closet' : 'Save changes'} onPress={save} disabled={locked} />
             <Button title="Retake photo" onPress={retake} disabled={locked} />
             <Button title="Delete item" color="#c62828" onPress={confirmDelete} disabled={busy} />
           </View>
@@ -224,6 +237,27 @@ const styles = StyleSheet.create({
   status: {
     color: '#333',
     marginBottom: 8,
+  },
+  banner: {
+    backgroundColor: '#fff4e5',
+    borderColor: '#f0b35b',
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 12,
+  },
+  bannerTitle: {
+    fontWeight: '700',
+    color: '#8a4b00',
+    marginBottom: 4,
+  },
+  bannerReason: {
+    color: '#8a4b00',
+    fontSize: 12,
+    marginBottom: 6,
+  },
+  bannerText: {
+    color: '#5c3a00',
   },
   spinner: {
     marginVertical: 8,

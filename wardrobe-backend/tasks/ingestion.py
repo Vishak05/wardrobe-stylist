@@ -22,7 +22,7 @@ client = genai.Client(api_key=settings.gemini_api_key)
 
 # Each task runs on its own event loop, and a pooled connection can't outlive the
 # loop it was opened on, so the worker opens a fresh connection per session.
-_engine = create_async_engine(settings.database_url, poolclass=NullPool)
+_engine = create_async_engine(settings.async_database_url, poolclass=NullPool)
 WorkerSessionLocal = async_sessionmaker(_engine, expire_on_commit=False)
 
 GEMINI_MAX_RETRIES = 3

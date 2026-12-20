@@ -79,6 +79,9 @@ async def _process_wardrobe_item(item_id: str, can_retry: bool = False) -> None:
         )
         await db.commit()
 
+        # Results that don't depend on Gemini. They're saved even if tagging fails,
+        # so the user can tag the item by hand with the cut-out photo already done.
+        partial_results: dict = {}
         try:
             raw_path = local_path_from_url(item.raw_image_url)
             with raw_path.open("rb") as raw_image_file:
@@ -86,15 +89,16 @@ async def _process_wardrobe_item(item_id: str, can_retry: bool = False) -> None:
 
             output_bytes = remove(input_bytes)
             processed_image_url = save_processed_image(output_bytes, raw_path.with_suffix(".png").name)
-            metadata_path = MEDIA_ROOT / processed_image_url.lstrip("/media/")
-            metadata = _extract_metadata(metadata_path)
-            embedding = generate_image_embedding(metadata_path)
+            partial_results["processed_image_url"] = processed_image_url
+            processed_path = MEDIA_ROOT / processed_image_url.lstrip("/media/")
+            partial_results["style_embedding"] = generate_image_embedding(processed_path)
+            metadata = _extract_metadata(processed_path)
 
             await db.execute(
                 update(WardrobeItemORM)
                 .where(WardrobeItemORM.item_id == item_id)
                 .values(
-                    processed_image_url=processed_image_url,
+                    **partial_results,
                     category=metadata.category,
                     sub_category=metadata.sub_category,
                     primary_color=metadata.primary_color,
@@ -102,7 +106,6 @@ async def _process_wardrobe_item(item_id: str, can_retry: bool = False) -> None:
                     fit=metadata.fit,
                     material=metadata.material,
                     season_tags=metadata.weather_suitability,
-                    style_embedding=embedding,
                     status=IngestionStatus.COMPLETED,
                 )
             )
@@ -118,7 +121,7 @@ async def _process_wardrobe_item(item_id: str, can_retry: bool = False) -> None:
             await db.execute(
                 update(WardrobeItemORM)
                 .where(WardrobeItemORM.item_id == item_id)
-                .values(status=IngestionStatus.FAILED, failure_reason=str(exc))
+                .values(status=IngestionStatus.FAILED, failure_reason=str(exc), **partial_results)
             )
             await db.commit()
             raise

@@ -1,8 +1,9 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
-export default function WardrobeCard({ item }) {
+export default function WardrobeCard({ item, onPress }) {
+  const Container = onPress ? Pressable : View;
   return (
-    <View style={styles.card}>
+    <Container style={styles.card} onPress={onPress}>
       <Image source={{ uri: item.processed_image_url }} style={styles.image} />
       {/* Stylist results carry only an id and image, so there's nothing to label. */}
       {item.category || item.primary_color ? (
@@ -11,7 +12,7 @@ export default function WardrobeCard({ item }) {
           <Text style={styles.meta}>Color: {item.primary_color || 'N/A'}</Text>
         </View>
       ) : null}
-    </View>
+    </Container>
   );
 }
 

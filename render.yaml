@@ -1,0 +1,66 @@
+services:
+  - type: web
+    name: wardrobe-stylist-api
+    runtime: docker
+    dockerfilePath: ./wardrobe-backend/Dockerfile
+    dockerContext: ./wardrobe-backend
+    healthCheckPath: /health
+    startCommand: alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: wardrobe-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: wardrobe-redis
+          type: redis
+          property: connectionString
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.6-flash
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CORS_ORIGINS
+        value: "*"
+
+  - type: worker
+    name: wardrobe-stylist-worker
+    runtime: docker
+    dockerfilePath: ./wardrobe-backend/Dockerfile
+    dockerContext: ./wardrobe-backend
+    startCommand: celery -A core.celery_app.celery_app worker --loglevel=INFO --pool=solo
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: wardrobe-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: wardrobe-redis
+          type: redis
+          property: connectionString
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.6-flash
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+
+  - type: redis
+    name: wardrobe-redis
+    ipAllowList: []
+
+databases:
+  - name: wardrobe-db
+    databaseName: wardrobe_db
+    user: wardrobe

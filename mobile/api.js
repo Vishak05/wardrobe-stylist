@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-let apiBaseUrl = 'http://10.0.2.2:8000';
+let apiBaseUrl = '';
 try {
   // attempt to read Expo constants if available; tolerate absence during npm install
   // using require so the module load doesn't fail when not installed
@@ -8,7 +8,11 @@ try {
   const Constants = require('expo-constants').default;
   apiBaseUrl = Constants?.expoConfig?.extra?.apiBaseUrl || Constants?.manifest?.extra?.apiBaseUrl || apiBaseUrl;
 } catch (e) {
-  // expo-constants not available — fall back to default apiBaseUrl
+  // expo-constants is unavailable outside an Expo runtime.
+}
+
+if (!apiBaseUrl) {
+  apiBaseUrl = __DEV__ ? 'http://10.0.2.2:8000' : '';
 }
 
 const api = axios.create({

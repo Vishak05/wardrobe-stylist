@@ -4,9 +4,15 @@
     "slug": "wardrobe-stylist-mobile",
     "version": "1.0.0",
     "sdkVersion": "57.0.0",
-    "platforms": ["ios", "android", "web"],
+    "platforms": ["ios", "android"],
+    "android": {
+      "package": "com.wardrobestylist.mobile"
+    },
+    "ios": {
+      "bundleIdentifier": "com.wardrobestylist.mobile"
+    },
     "extra": {
-      "apiBaseUrl": "http://10.0.2.2:8000"
+      "apiBaseUrl": ""
     }
   }
 }
